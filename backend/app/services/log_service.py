@@ -1,3 +1,4 @@
+from typing import Any, Dict, Optional
 from sqlalchemy.orm import Session
 
 from app.models.log import Log
@@ -5,11 +6,18 @@ from app.models.log import Log
 
 class LogService:
     @staticmethod
-    def create_log(db: Session, email_id: int, status: str, error_message: str | None = None) -> Log:
+    def create_log(
+        db: Session,
+        email_id: int,
+        status: str,
+        error_message: Optional[str] = None,
+        review_result: Optional[Dict[str, Any]] = None
+    ) -> Log:
         db_log = Log(
             email_id=email_id,
             status=status,
-            error_message=error_message
+            error_message=error_message,
+            review_result=review_result
         )
         db.add(db_log)
         db.commit()

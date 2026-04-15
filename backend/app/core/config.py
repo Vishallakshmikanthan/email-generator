@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     celery_broker_url: str = ""
     celery_result_backend: str = ""
 
+    # AI Review Configuration (Optional)
+    ai_api_key: str = ""  # OpenRouter or other LLM API key
+
     class Config:
         env_file = ".env"
         case_sensitive = False

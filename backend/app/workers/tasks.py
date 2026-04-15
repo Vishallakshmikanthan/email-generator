@@ -16,6 +16,7 @@ from app.models.template import Template
 from app.services.email_service import EmailService, PDF_ATTACHMENT_TYPES
 from app.services.template_service import TemplateService
 from app.services.log_service import LogService
+from app.services.review_service import ReviewService
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -100,7 +101,38 @@ def send_email_task(self, db: Session, email_id: int):
         
         template_data = EmailService._build_template_data(user, template)
         rendered_content = TemplateService.render_template(template_body, template_data)
-        
+
+        # Step 3.5: AI Content Review
+        logger.info(f"Reviewing email content for email_id={email_id}")
+        review_result = ReviewService.review_email(rendered_content, subject)
+
+        if review_result.status == "needs_improvement":
+            logger.warning(f"Email {email_id} failed review: {review_result.issues}")
+            db_email.status = EmailStatus.FAILED
+
+            # Create detailed log with review results
+            review_details = {
+                "score": review_result.score,
+                "issues": review_result.issues,
+                "suggestions": review_result.suggestions,
+                "ai_reviewed": review_result.ai_reviewed
+            }
+            LogService.create_log(
+                db, db_email.id, "failed",
+                f"Content review failed: {'; '.join(review_result.issues)}",
+                review_result=review_details
+            )
+            db.commit()
+
+            return {
+                "status": "rejected",
+                "email_id": email_id,
+                "reason": "content_review_failed",
+                "review_result": review_result.to_dict()
+            }
+
+        logger.info(f"Email {email_id} passed review with score {review_result.score}")
+
         # Step 4: Generate PDF if needed
         attachment_path = None
         pdf_generated = False
