@@ -24,6 +24,7 @@ class EmailResponse(BaseModel):
     status: EmailStatus
     scheduled_time: Optional[datetime]
     sent_time: Optional[datetime]
+    attachment_path: Optional[str]
 
 
 class EmailSendResponse(EmailResponse):

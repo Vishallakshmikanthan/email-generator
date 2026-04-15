@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, Integer, ForeignKey, String, DateTime, Enum
+from sqlalchemy import Column, Integer, ForeignKey, String, DateTime, Enum, Text
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -20,6 +20,7 @@ class Email(Base):
     status = Column(Enum(EmailStatus), default=EmailStatus.PENDING, nullable=False)
     scheduled_time = Column(DateTime, nullable=True)
     sent_time = Column(DateTime, nullable=True)
+    attachment_path = Column(String(500), nullable=True)
 
     user = relationship("User", back_populates="emails")
     template = relationship("Template", back_populates="emails")
