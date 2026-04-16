@@ -109,7 +109,7 @@ redis-cli ping
 **2. Start FastAPI Server:**
 ```bash
 cd backend
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8005
 ```
 
 **3. Start Celery Worker (in new terminal):**
@@ -164,7 +164,7 @@ fi
 
 # Start FastAPI
 echo "Starting FastAPI..."
-uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+uvicorn app.main:app --host 0.0.0.0 --port 8005 &
 
 # Start Celery Worker
 echo "Starting Celery Worker..."
@@ -175,8 +175,8 @@ echo "Starting Celery Beat..."
 celery -A app.workers.celery_app beat --loglevel=info &
 
 echo "All services started!"
-echo "FastAPI: http://localhost:8000"
-echo "Docs: http://localhost:8000/docs"
+echo "FastAPI: http://localhost:8005"
+echo "Docs: http://localhost:8005/docs"
 ```
 
 ---
@@ -186,7 +186,7 @@ echo "Docs: http://localhost:8000/docs"
 ### 1. Immediate Email (Queued Immediately)
 
 ```bash
-curl -X POST "http://localhost:8000/emails/" \
+curl -X POST "http://localhost:8005/emails/" \
   -H "Content-Type: application/json" \
   -d '{
     "user_id": 1,
@@ -214,7 +214,7 @@ curl -X POST "http://localhost:8000/emails/" \
 
 ```bash
 # Schedule for 1 hour from now
-curl -X POST "http://localhost:8000/emails/" \
+curl -X POST "http://localhost:8005/emails/" \
   -H "Content-Type: application/json" \
   -d '{
     "user_id": 1,
@@ -242,7 +242,7 @@ curl -X POST "http://localhost:8000/emails/" \
 ### 3. Check Email Status
 
 ```bash
-curl "http://localhost:8000/emails/1"
+curl "http://localhost:8005/emails/1"
 ```
 
 **Response (Pending):**
@@ -276,7 +276,7 @@ curl "http://localhost:8000/emails/1"
 ### 4. Create Weekly Schedule Template
 
 ```bash
-curl -X POST "http://localhost:8000/templates/" \
+curl -X POST "http://localhost:8005/templates/" \
   -H "Content-Type: application/json" \
   -d '{
     "type": "weekly_schedule",
@@ -446,7 +446,7 @@ def test_send_email_task_success(db_session, test_user, test_template):
 ```bash
 # 1. Start all services
 # 2. Send test request
-curl -X POST "http://localhost:8000/emails/" \
+curl -X POST "http://localhost:8005/emails/" \
   -H "Content-Type: application/json" \
   -d '{"user_id": 1, "template_id": 1}'
 

@@ -151,11 +151,115 @@ class PDFService:
         return PDFService._create_base_pdf(filename, "TASK ASSIGNMENT", content)
 
     @staticmethod
+    def generate_invoice(user_data: dict) -> str:
+        name = user_data.get("name", "Customer")
+        email = user_data.get("email", "")
+        amount = user_data.get("amount", "$0.00")
+        invoice_number = user_data.get("invoice_number", "INV-001")
+        
+        filename = f"{PDFService._sanitize_filename(name)}_Invoice_{invoice_number}.pdf"
+        
+        content = [
+            f"Invoice To: <b>{name}</b>",
+            f"Email: {email}",
+            f"Invoice #: {invoice_number}",
+            "",
+            "Payment Details:",
+            f"Amount Due: <b>{amount}</b>",
+            "",
+            "Thank you for your business. Please remit payment within 30 days.",
+            "",
+            "For questions about this invoice, contact our billing department."
+        ]
+        
+        return PDFService._create_base_pdf(filename, "INVOICE", content)
+
+    @staticmethod
+    def generate_receipt(user_data: dict) -> str:
+        name = user_data.get("name", "Customer")
+        amount = user_data.get("amount", "$0.00")
+        transaction_id = user_data.get("transaction_id", "TXN-001")
+        
+        filename = f"{PDFService._sanitize_filename(name)}_Receipt_{transaction_id}.pdf"
+        
+        content = [
+            f"Dear {name},",
+            "",
+            "Thank you for your payment!",
+            "",
+            f"Transaction ID: <b>{transaction_id}</b>",
+            f"Amount Paid: <b>{amount}</b>",
+            "",
+            "This receipt confirms your payment has been received and processed.",
+            "",
+            "We appreciate your business!"
+        ]
+        
+        return PDFService._create_base_pdf(filename, "PAYMENT RECEIPT", content)
+
+    @staticmethod
+    def generate_appraisal(user_data: dict) -> str:
+        name = user_data.get("name", "Employee")
+        position = user_data.get("position", "Team Member")
+        review_period = user_data.get("review_period", "2024")
+        
+        filename = f"{PDFService._sanitize_filename(name)}_Appraisal_{review_period}.pdf"
+        
+        content = [
+            f"Employee: <b>{name}</b>",
+            f"Position: {position}",
+            f"Review Period: {review_period}",
+            "",
+            "Performance Summary:",
+            "• Demonstrates strong technical skills",
+            "• Shows initiative in problem-solving",
+            "• Collaborates effectively with team members",
+            "• Meets deadlines consistently",
+            "",
+            "Goals for Next Period:",
+            "• Continue professional development",
+            "• Take on additional responsibilities",
+            "• Mentor junior team members",
+            "",
+            "This appraisal reflects your contributions and growth."
+        ]
+        
+        return PDFService._create_base_pdf(filename, "PERFORMANCE APPRAISAL", content)
+
+    @staticmethod
+    def generate_meeting_notes(user_data: dict) -> str:
+        name = user_data.get("name", "Participant")
+        meeting_title = user_data.get("meeting_title", "Team Meeting")
+        date = user_data.get("date", datetime.now().strftime("%B %d, %Y"))
+        
+        filename = f"Meeting_{PDFService._sanitize_filename(meeting_title)}_{date.replace(' ', '_')}.pdf"
+        
+        content = [
+            f"Meeting: <b>{meeting_title}</b>",
+            f"Date: {date}",
+            f"Attendee: {name}",
+            "",
+            "Meeting Notes:",
+            "• Agenda items discussed",
+            "• Action items assigned",
+            "• Decisions made",
+            "• Follow-up required",
+            "",
+            "Next meeting TBD. Please complete assigned action items."
+        ]
+        
+        return PDFService._create_base_pdf(filename, "MEETING NOTES", content)
+
+    @staticmethod
     def generate_pdf(pdf_type: str, user_data: dict) -> str:
         generators = {
             "offer_letter": PDFService.generate_offer_letter,
             "certificate": PDFService.generate_certificate,
-            "task": PDFService.generate_task_pdf
+            "task": PDFService.generate_task_pdf,
+            "invoice": PDFService.generate_invoice,
+            "receipt": PDFService.generate_receipt,
+            "appraisal": PDFService.generate_appraisal,
+            "meeting_notes": PDFService.generate_meeting_notes
         }
         
         generator = generators.get(pdf_type)

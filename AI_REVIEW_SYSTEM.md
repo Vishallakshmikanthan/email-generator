@@ -360,7 +360,7 @@ When an email fails review:
 
 ```bash
 # Create a template with poor content
-curl -X POST "http://localhost:8000/templates/" \
+curl -X POST "http://localhost:8005/templates/" \
   -H "Content-Type: application/json" \
   -d '{
     "type": "test",
@@ -369,7 +369,7 @@ curl -X POST "http://localhost:8000/templates/" \
   }'
 
 # Preview review
-curl -X POST "http://localhost:8000/emails/review" \
+curl -X POST "http://localhost:8005/emails/review" \
   -H "Content-Type: application/json" \
   -d '{
     "template_id": 1,
@@ -383,7 +383,7 @@ curl -X POST "http://localhost:8000/emails/review" \
 export AI_API_KEY=sk-or-v1-xxxxxxxx
 
 # Preview with AI enhancement
-curl -X POST "http://localhost:8000/emails/review" \
+curl -X POST "http://localhost:8005/emails/review" \
   -H "Content-Type: application/json" \
   -d '{
     "template_id": 1,

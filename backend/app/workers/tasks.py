@@ -276,7 +276,97 @@ def send_weekly_schedule_emails(self, db: Session):
         }
 
 
-@celery_app.task(bind=True, base=DatabaseTask)
+def send_email_sync(email_id: int, db: Session = None):
+    """
+    Synchronous email sending for when Celery is unavailable.
+    Can be called directly without task queue.
+    """
+    from app.core.database import SessionLocal
+    
+    if db is None:
+        db = SessionLocal()
+        should_close = True
+    else:
+        should_close = False
+    
+    try:
+        logger.info(f"Sync email sending for email_id={email_id}")
+        
+        # Fetch email record
+        db_email = db.query(Email).filter(Email.id == email_id).first()
+        if not db_email:
+            logger.error(f"Email {email_id} not found")
+            return {"status": "error", "error": f"Email {email_id} not found"}
+        
+        if db_email.status == EmailStatus.SENT:
+            logger.info(f"Email {email_id} already sent")
+            return {"status": "already_sent"}
+        
+        # Fetch user and template
+        user = db.query(User).filter(User.id == db_email.user_id).first()
+        template = db.query(Template).filter(Template.id == db_email.template_id).first()
+        
+        if not user or not template:
+            error_msg = f"Missing user ({db_email.user_id}) or template ({db_email.template_id})"
+            logger.error(error_msg)
+            db_email.status = EmailStatus.FAILED
+            db.commit()
+            LogService.create_log(db, db_email.id, "FAILED", error_message=error_msg)
+            return {"status": "error", "error": error_msg}
+        
+        # Run review check
+        review_result = ReviewService.review_email(template.body, template.subject)
+        
+        if review_result.status == "REJECTED":
+            logger.warning(f"Email {email_id} rejected by review")
+            db_email.status = EmailStatus.REJECTED
+            db.commit()
+            LogService.create_log(
+                db, db_email.id, "REJECTED",
+                review_result=review_result.to_dict(),
+                error_message="Email rejected by automated review"
+            )
+            return {"status": "rejected"}
+        
+        # Attempt to send
+        success, error_message = EmailService.send_email_via_sendgrid(db_email, user, template)
+        
+        if success:
+            db_email.status = EmailStatus.SENT
+            db_email.sent_at = datetime.utcnow()
+            db.commit()
+            LogService.create_log(
+                db, db_email.id, "SENT",
+                review_result=review_result.to_dict()
+            )
+            logger.info(f"Email {email_id} sent successfully (sync)")
+            return {"status": "sent"}
+        else:
+            db_email.status = EmailStatus.FAILED
+            db.commit()
+            LogService.create_log(
+                db, db_email.id, "FAILED",
+                review_result=review_result.to_dict(),
+                error_message=error_message
+            )
+            logger.error(f"Email {email_id} failed: {error_message}")
+            return {"status": "failed", "error": error_message}
+            
+    except Exception as exc:
+        logger.error(f"Sync email error for {email_id}: {str(exc)}")
+        try:
+            if db_email:
+                db_email.status = EmailStatus.FAILED
+                db.commit()
+                LogService.create_log(db, db_email.id, "FAILED", error_message=str(exc))
+        except:
+            pass
+        return {"status": "error", "error": str(exc)}
+    finally:
+        if should_close:
+            db.close()
+
+
 def process_scheduled_emails(self, db: Session):
     """
     Task to process emails that are scheduled for a specific time.

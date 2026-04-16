@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional, List
 from fastapi import APIRouter, Depends, status, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -7,11 +8,11 @@ from app.core.database import get_db
 from app.models.email import Email, EmailStatus
 from app.models.user import User
 from app.models.template import Template
-from app.schemas.email import EmailCreate, EmailResponse, EmailSendResponse
+from app.schemas.email import EmailCreate, EmailResponse, EmailSendResponse, BulkEmailCreate, EmailMetrics
 from app.services.email_service import EmailService
 from app.services.template_service import TemplateService
 from app.services.review_service import ReviewService
-from app.workers.tasks import send_email_task
+from app.workers.tasks import send_email_task, send_email_sync
 
 router = APIRouter(prefix="/emails", tags=["Emails"])
 
@@ -58,16 +59,30 @@ def create_email(email: EmailCreate, db: Session = Depends(get_db)):
         
         # Queue with ETA/countdown
         if countdown > 0:
-            send_email_task.apply_async(args=[db_email.id], countdown=countdown)
-            message = f"Email scheduled for {email.scheduled_time.isoformat()}"
+            try:
+                send_email_task.apply_async(args=[db_email.id], countdown=countdown)
+                message = f"Email scheduled for {email.scheduled_time.isoformat()}"
+            except Exception:
+                # Celery not available - send synchronously
+                send_email_sync(db_email.id, db)
+                message = "Email sent synchronously (Celery unavailable)"
         else:
             # Scheduled time is in the past, send immediately
-            send_email_task.delay(db_email.id)
-            message = "Email queued immediately (scheduled time was in the past)"
+            try:
+                send_email_task.delay(db_email.id)
+                message = "Email queued immediately (scheduled time was in the past)"
+            except Exception:
+                send_email_sync(db_email.id, db)
+                message = "Email sent synchronously (Celery unavailable)"
     else:
-        # No scheduled time - queue immediately
-        send_email_task.delay(db_email.id)
-        message = "Email queued for immediate sending"
+        # No scheduled time - try Celery first, fallback to sync
+        try:
+            send_email_task.delay(db_email.id)
+            message = "Email queued for immediate sending"
+        except Exception:
+            # Celery not available - send synchronously
+            send_email_sync(db_email.id, db)
+            message = "Email sent synchronously (Celery unavailable)"
     
     # Build response
     setattr(db_email, "message", message)
@@ -77,6 +92,19 @@ def create_email(email: EmailCreate, db: Session = Depends(get_db)):
 @router.get("/", response_model=list[EmailResponse])
 def get_emails(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     return EmailService.get_emails(db, skip=skip, limit=limit)
+
+
+# ── Metrics endpoint (must come BEFORE /{email_id} to avoid ambiguity) ───────
+
+@router.get("/metrics", response_model=EmailMetrics)
+def get_email_metrics(db: Session = Depends(get_db)):
+    """Return aggregate counts for the dashboard."""
+    total = db.query(Email).count()
+    sent = db.query(Email).filter(Email.status == EmailStatus.SENT).count()
+    failed = db.query(Email).filter(Email.status == EmailStatus.FAILED).count()
+    pending = db.query(Email).filter(Email.status == EmailStatus.PENDING).count()
+    success_rate = round((sent / total * 100), 2) if total > 0 else 0.0
+    return EmailMetrics(total=total, sent=sent, failed=failed, pending=pending, success_rate=success_rate)
 
 
 @router.get("/{email_id}", response_model=EmailResponse)
@@ -120,3 +148,81 @@ def preview_review(request: ReviewPreviewRequest, db: Session = Depends(get_db))
         rendered_content=rendered_content,
         subject=subject
     )
+
+
+# ── Alias routes so frontend /emails/send and /emails/schedule both work ──
+
+@router.post("/send", response_model=EmailSendResponse, status_code=status.HTTP_201_CREATED)
+def send_email_alias(email: EmailCreate, db: Session = Depends(get_db)):
+    """Alias for POST /emails/ — immediate dispatch."""
+    return create_email(email, db)
+
+
+@router.post("/schedule", response_model=EmailSendResponse, status_code=status.HTTP_201_CREATED)
+def schedule_email_alias(email: EmailCreate, db: Session = Depends(get_db)):
+    """Alias for POST /emails/ — scheduled dispatch."""
+    return create_email(email, db)
+
+
+# ── Bulk email endpoint ──────────────────────────────────────────────────────
+
+class BulkEmailResponse(BaseModel):
+    queued: int
+    failed: int
+    email_ids: List[int]
+
+
+@router.post("/bulk", response_model=BulkEmailResponse, status_code=status.HTTP_201_CREATED)
+def send_bulk_emails(bulk: BulkEmailCreate, db: Session = Depends(get_db)):
+    """
+    Queue emails for multiple users at once.
+    Accepts a list of user_ids and a single template_id.
+    """
+    if not bulk.user_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_ids cannot be empty")
+
+    template = db.query(Template).filter(Template.id == bulk.template_id).first()
+    if not template:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+
+    queued = 0
+    failed = 0
+    email_ids: List[int] = []
+
+    for uid in bulk.user_ids:
+        user = db.query(User).filter(User.id == uid).first()
+        if not user:
+            failed += 1
+            continue
+
+        db_email = Email(
+            user_id=uid,
+            template_id=bulk.template_id,
+            status=EmailStatus.PENDING,
+            scheduled_time=bulk.scheduled_time,
+        )
+        db.add(db_email)
+        db.commit()
+        db.refresh(db_email)
+
+        if bulk.scheduled_time:
+            now = datetime.utcnow()
+            countdown = max(0, int((bulk.scheduled_time - now).total_seconds()))
+            try:
+                if countdown > 0:
+                    send_email_task.apply_async(args=[db_email.id], countdown=countdown)
+                else:
+                    send_email_task.delay(db_email.id)
+            except Exception:
+                send_email_sync(db_email.id, db)
+        else:
+            try:
+                send_email_task.delay(db_email.id)
+            except Exception:
+                send_email_sync(db_email.id, db)
+
+        email_ids.append(db_email.id)
+        queued += 1
+
+    return BulkEmailResponse(queued=queued, failed=failed, email_ids=email_ids)
+

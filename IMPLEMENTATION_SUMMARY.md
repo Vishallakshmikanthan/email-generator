@@ -98,7 +98,7 @@ class EmailResponse(BaseModel):
 ### Send Offer Letter Email (with PDF Attachment)
 
 ```bash
-curl -X POST "http://localhost:8000/emails/" \
+curl -X POST "http://localhost:8005/emails/" \
   -H "Content-Type: application/json" \
   -d '{
     "user_id": 1,
@@ -111,7 +111,7 @@ curl -X POST "http://localhost:8000/emails/" \
 **Template must exist with type "offer_letter":**
 
 ```bash
-curl -X POST "http://localhost:8000/templates/" \
+curl -X POST "http://localhost:8005/templates/" \
   -H "Content-Type: application/json" \
   -d '{
     "type": "offer_letter",

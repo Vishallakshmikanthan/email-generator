@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     app_name: str = "Email Automation System"
     debug: bool = False
 
-    database_url: str = "postgresql://user:password@localhost/email_automation"
+    database_url: str = "sqlite:///./email_automation.db"
     sendgrid_api_key: str = ""
     sendgrid_from_email: str = "noreply@example.com"
 
@@ -17,6 +17,9 @@ class Settings(BaseSettings):
 
     # AI Review Configuration (Optional)
     ai_api_key: str = ""  # OpenRouter or other LLM API key
+
+    # Demo Mode - simulate email sending without actually sending (for testing)
+    demo_mode: bool = False
 
     class Config:
         env_file = ".env"

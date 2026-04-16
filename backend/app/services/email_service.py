@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 from datetime import datetime
 from sqlalchemy.orm import Session
@@ -7,6 +8,8 @@ from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail, Attachment, FileContent, FileName, FileType, Disposition
 
 from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 from app.models.email import Email, EmailStatus
 from app.models.user import User
 from app.models.template import Template
@@ -21,7 +24,11 @@ settings = get_settings()
 PDF_ATTACHMENT_TYPES = {
     "offer_letter": "generate_offer_letter",
     "certificate": "generate_certificate",
-    "task": "generate_task_pdf"
+    "task": "generate_task_pdf",
+    "invoice": "generate_invoice",
+    "receipt": "generate_receipt",
+    "appraisal": "generate_appraisal",
+    "meeting_notes": "generate_meeting_notes"
 }
 
 
@@ -60,12 +67,69 @@ class EmailService:
                 # If attachment fails, continue without it
                 pass
 
+        # Demo mode - simulate sending without actually sending
+        if settings.demo_mode:
+            logger.info(f"DEMO MODE: Simulated email to {to_email} with subject: {subject}")
+            return True
+
         try:
             sg = SendGridAPIClient(settings.sendgrid_api_key)
             response = sg.send(message)
+            logger.info(f"SendGrid response: {response.status_code}")
             return response.status_code in [200, 201, 202]
-        except Exception:
+        except Exception as e:
+            logger.error(f"SendGrid send failed: {str(e)}")
+            if hasattr(e, 'body'):
+                logger.error(f"SendGrid error body: {e.body}")
             return False
+
+    @staticmethod
+    def send_email_via_sendgrid(email: Email, user: User, template: Template | None = None) -> tuple[bool, str | None]:
+        """
+        Send email via SendGrid for a specific email record.
+        Returns (success, error_message).
+        """
+        logger.info(f"send_email_via_sendgrid called for user {user.email}, template {template.type if template else 'None'}")
+        logger.info(f"Demo mode: {settings.demo_mode}, API key present: {bool(settings.sendgrid_api_key)}")
+        
+        if not settings.sendgrid_api_key:
+            logger.error("SendGrid API key not configured")
+            return False, "SendGrid API key not configured"
+
+        # Build template data
+        template_data = EmailService._build_template_data(user, template)
+        
+        # Render content
+        content = template.body if template else "No content"
+        if template:
+            content = TemplateService.render_template(template.body, template_data)
+        
+        subject = template.subject if template else "No subject"
+        subject = TemplateService.render_template(subject, template_data)
+
+        # Generate attachment if needed
+        attachment_path = None
+        if template:
+            attachment_path = EmailService._generate_attachment_if_needed(template, template_data)
+
+        # Send the email
+        try:
+            success = EmailService.send_email(user.email, subject, content, attachment_path)
+        except HTTPException as he:
+            return False, f"SendGrid error: {he.detail}"
+        except Exception as e:
+            return False, f"SendGrid error: {str(e)}"
+        
+        # Clean up attachment file
+        if attachment_path and os.path.exists(attachment_path):
+            try:
+                os.remove(attachment_path)
+            except:
+                pass
+        
+        if success:
+            return True, None
+        return False, "Failed to send via SendGrid - check logs for details"
 
     @staticmethod
     def _build_template_data(user: User, template: Template | None = None) -> dict:
@@ -89,6 +153,33 @@ class EmailService:
             elif template.type == "task":
                 data["task"] = "Assigned Project"
                 data["deadline"] = datetime.now().strftime("%B %d, %Y")
+            elif template.type == "invoice":
+                data["amount"] = "$1,000.00"
+                data["invoice_number"] = "INV-001"
+            elif template.type == "receipt":
+                data["amount"] = "$1,000.00"
+                data["transaction_id"] = "TXN-001"
+            elif template.type == "appraisal":
+                data["position"] = "Software Engineer"
+                data["review_period"] = "2024"
+            elif template.type == "meeting_notes":
+                data["meeting_title"] = "Team Sync"
+                data["date"] = datetime.now().strftime("%B %d, %Y")
+            elif template.type == "welcome":
+                data["company_name"] = "MailFlow"
+                data["login_url"] = "https://app.example.com/login"
+            elif template.type == "notification":
+                data["notification_type"] = "Update"
+                data["action_required"] = "Please review"
+            elif template.type == "reminder":
+                data["event_name"] = "Meeting"
+                data["event_time"] = "2:00 PM"
+            elif template.type == "newsletter":
+                data["month"] = datetime.now().strftime("%B %Y")
+                data["highlights"] = "New features and updates"
+            elif template.type == "feedback_request":
+                data["service_name"] = "our service"
+                data["survey_url"] = "https://survey.example.com"
 
         return data
 
