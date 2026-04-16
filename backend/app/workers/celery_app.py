@@ -52,6 +52,10 @@ celery_app.conf.update(
             # Alternative: Use crontab for specific day/time
             # "schedule": crontab(hour=9, minute=0, day_of_week="sun"),  # Every Sunday 9 AM
         },
+        "process-event-engine": {
+            "task": "app.workers.tasks.process_events_task",
+            "schedule": 300.0,  # Every 5 minutes (300 seconds)
+        },
     },
     beat_schedule_filename="celerybeat-schedule",
 )

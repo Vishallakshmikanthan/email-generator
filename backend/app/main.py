@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.database import engine, Base
-from app.api import users, templates, emails, logs, pdf, review
+from app.api import users, templates, emails, logs, pdf, review, bulk
 
 settings = get_settings()
 
@@ -29,6 +29,7 @@ app.include_router(emails.router)
 app.include_router(logs.router)
 app.include_router(pdf.router)
 app.include_router(review.router)
+app.include_router(bulk.router)
 
 
 @app.get("/health")

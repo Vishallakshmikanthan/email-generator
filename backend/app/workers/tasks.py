@@ -13,10 +13,12 @@ from app.core.config import get_settings
 from app.models.email import Email, EmailStatus
 from app.models.user import User
 from app.models.template import Template
-from app.services.email_service import EmailService, PDF_ATTACHMENT_TYPES
+from app.services.email_service import EmailService
+from app.services.email_service import PDF_ATTACHMENT_TYPES
 from app.services.template_service import TemplateService
 from app.services.log_service import LogService
 from app.services.review_service import ReviewService
+from app.services.event_engine import process_events
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -404,4 +406,49 @@ def process_scheduled_emails(self, db: Session):
         return {
             "status": "error",
             "error": str(exc)
+        }
+
+
+@celery_app.task(bind=True, base=DatabaseTask)
+def process_events_task(self, db: Session):
+    """
+    Periodic task to process Event Engine rules and trigger automated emails.
+    Runs every 5 minutes via Celery Beat.
+
+    This task:
+    1. Fetches all users from database
+    2. Checks event conditions (review_completed, course_completed, etc.)
+    3. Creates email records for triggered events
+    4. Queues individual send tasks
+    5. Updates user flags to prevent duplicate emails
+
+    Rules:
+    - review_completed=true -> send review_feedback email
+    - course_completed=true -> send certificate email
+    - offer_status="confirmed" -> send offer_letter email
+    - review_date is tomorrow -> send review_reminder email
+    """
+    logger.info("Starting Event Engine processing task")
+
+    try:
+        result = process_events(db)
+
+        if result["status"] == "success":
+            logger.info(
+                f"Event Engine: Processed {result['users_processed']} users, "
+                f"queued {result['emails_queued']} emails, "
+                f"skipped {result['skipped']}, errors={result['errors']}"
+            )
+        else:
+            logger.error(f"Event Engine: Processing failed - {result.get('error', 'Unknown error')}")
+
+        return result
+
+    except Exception as exc:
+        logger.error(f"Error in Event Engine task: {str(exc)}")
+        # Don't retry periodic tasks - they'll run again next cycle
+        return {
+            "status": "error",
+            "error": str(exc),
+            "timestamp": datetime.utcnow().isoformat()
         }

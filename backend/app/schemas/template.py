@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
 
@@ -9,6 +10,12 @@ class TemplateBase(BaseModel):
 
 class TemplateCreate(TemplateBase):
     pass
+
+
+class TemplateUpdate(BaseModel):
+    type: Optional[str] = None
+    subject: Optional[str] = None
+    body: Optional[str] = None
 
 
 class TemplateResponse(TemplateBase):

@@ -21,10 +21,12 @@ from app.services.pdf_service import PDFService
 settings = get_settings()
 
 # Mapping of template types to PDF generators
+# These template types will automatically generate PDF attachments
 PDF_ATTACHMENT_TYPES = {
     "offer_letter": "generate_offer_letter",
     "certificate": "generate_certificate",
     "task": "generate_task_pdf",
+    "task_allocation": "generate_task_pdf",  # Alias for task
     "invoice": "generate_invoice",
     "receipt": "generate_receipt",
     "appraisal": "generate_appraisal",

@@ -210,6 +210,64 @@ Thank you for helping us improve!
 Best regards,
 Customer Success Team"""
     },
+    # Weekly Schedule Template
+    {
+        "type": "weekly_schedule",
+        "subject": "Your Weekly Schedule - {{date}}",
+        "body": """Dear {{name}},
+
+Here is your schedule for the week of {{date}}:
+
+{{schedule_details}}
+
+Time Slot: {{time_slot}}
+
+Please review and confirm your availability.
+
+Best regards,
+Scheduling Team"""
+    },
+    # First Review Template
+    {
+        "type": "first_review",
+        "subject": "Welcome! Your First Review is Scheduled",
+        "body": """Dear {{name}},
+
+Welcome to the team! Your onboarding has been completed successfully.
+
+Your first review is scheduled for: {{review_date}}
+Time Slot: {{time_slot}}
+
+Please come prepared to discuss:
+• Your onboarding experience
+• Initial goals and expectations
+• Any questions or feedback
+
+We're excited to have you on board!
+
+Best regards,
+HR Team"""
+    },
+    # Hold Mail Template (Bulk Support)
+    {
+        "type": "hold",
+        "subject": "Important Update: {{notification_type}}",
+        "body": """Dear {{name}},
+
+We are writing to inform you that {{notification_type}} is currently on hold.
+
+Reason: {{feedback}}
+
+Next Steps:
+• We will notify you once there are updates
+• Please check your email regularly
+• Contact us if you have any questions
+
+We appreciate your patience and understanding.
+
+Best regards,
+Operations Team"""
+    },
 ]
 
 

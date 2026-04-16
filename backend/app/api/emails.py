@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from fastapi import APIRouter, Depends, status, HTTPException
+from fastapi import APIRouter, Depends, status, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
@@ -92,6 +92,62 @@ def create_email(email: EmailCreate, db: Session = Depends(get_db)):
 @router.get("/", response_model=list[EmailResponse])
 def get_emails(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     return EmailService.get_emails(db, skip=skip, limit=limit)
+
+
+class BulkEmailSendResponse(BaseModel):
+    queued: int
+    failed: int
+    email_ids: list[int]
+
+
+@router.post("/bulk", response_model=BulkEmailSendResponse, status_code=status.HTTP_201_CREATED)
+def send_bulk_emails(payload: BulkEmailCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Send emails to multiple users with the same template."""
+    queued = 0
+    failed = 0
+    email_ids = []
+
+    for user_id in payload.user_ids:
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user:
+            failed += 1
+            continue
+
+        db_email = Email(
+            user_id=user_id,
+            template_id=payload.template_id,
+            email_type=payload.email_type,
+            status=EmailStatus.PENDING,
+            scheduled_time=payload.scheduled_time,
+        )
+        db.add(db_email)
+        db.commit()
+        db.refresh(db_email)
+        email_ids.append(db_email.id)
+
+        if payload.scheduled_time:
+            from datetime import datetime as _dt
+            now = _dt.utcnow()
+            countdown = max(0, int((payload.scheduled_time - now).total_seconds()))
+            if countdown > 0:
+                try:
+                    send_email_task.apply_async(args=[db_email.id], countdown=countdown)
+                except Exception:
+                    background_tasks.add_task(send_email_sync, db_email.id)
+            else:
+                try:
+                    send_email_task.delay(db_email.id)
+                except Exception:
+                    background_tasks.add_task(send_email_sync, db_email.id)
+        else:
+            try:
+                send_email_task.delay(db_email.id)
+            except Exception:
+                background_tasks.add_task(send_email_sync, db_email.id)
+
+        queued += 1
+
+    return BulkEmailSendResponse(queued=queued, failed=failed, email_ids=email_ids)
 
 
 # ── Metrics endpoint (must come BEFORE /{email_id} to avoid ambiguity) ───────

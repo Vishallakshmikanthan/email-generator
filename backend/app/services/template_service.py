@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.models.template import Template
-from app.schemas.template import TemplateCreate
+from app.schemas.template import TemplateCreate, TemplateUpdate
 
 
 class TemplateService:
@@ -26,7 +26,22 @@ class TemplateService:
     @staticmethod
     def get_template_by_id(db: Session, template_id: int) -> Template | None:
         return db.query(Template).filter(Template.id == template_id).first()
-    
+
+    @staticmethod
+    def update_template(db: Session, template_id: int, template_data: TemplateUpdate) -> Template:
+        template = db.query(Template).filter(Template.id == template_id).first()
+        if not template:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Template not found"
+            )
+        update_data = template_data.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(template, field, value)
+        db.commit()
+        db.refresh(template)
+        return template
+
     @staticmethod
     def delete_template(db: Session, template_id: int) -> None:
         template = db.query(Template).filter(Template.id == template_id).first()
